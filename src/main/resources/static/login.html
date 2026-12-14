@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · GST Invoicing &amp; Return Filing System</title>
+<link rel="stylesheet" href="css/login.css">
+</head>
+<body>
+<div class="split">
+
+  <section class="brand-panel">
+    <div class="logo-row"><div class="logo">G</div><b>GST Invoicing &amp; Return Filing System</b></div>
+    <div class="hero">
+      <h1>GST compliance for every client, in one place.</h1>
+      <p>Prepare tax invoices, track input tax credit and keep every filing deadline in view, with the calculations done inside your Oracle database.</p>
+      <ul class="points">
+        <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>Automatic CGST, SGST and IGST by place of supply</li>
+        <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>GSTR-1, HSN and GSTR-3B style summaries</li>
+        <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>Role-based access with a full audit trail</li>
+      </ul>
+    </div>
+    <div class="illus" aria-hidden="true">
+      <svg viewBox="0 0 520 250" xmlns="http://www.w3.org/2000/svg">
+        <rect x="30" y="20" width="250" height="210" rx="14" fill="#ffffff"/>
+        <rect x="50" y="42" width="90" height="10" rx="5" fill="#0b1f3a"/>
+        <rect x="50" y="62" width="140" height="7" rx="3.5" fill="#cbd5e4"/>
+        <rect x="50" y="86" width="210" height="1.5" fill="#e3e8ef"/>
+        <rect x="50" y="100" width="120" height="7" rx="3.5" fill="#cbd5e4"/><rect x="215" y="100" width="45" height="7" rx="3.5" fill="#cbd5e4"/>
+        <rect x="50" y="118" width="100" height="7" rx="3.5" fill="#cbd5e4"/><rect x="215" y="118" width="45" height="7" rx="3.5" fill="#cbd5e4"/>
+        <rect x="50" y="136" width="130" height="7" rx="3.5" fill="#cbd5e4"/><rect x="215" y="136" width="45" height="7" rx="3.5" fill="#cbd5e4"/>
+        <rect x="50" y="158" width="210" height="1.5" fill="#e3e8ef"/>
+        <rect x="150" y="172" width="55" height="8" rx="4" fill="#94a3b8"/><rect x="215" y="172" width="45" height="8" rx="4" fill="#94a3b8"/>
+        <rect x="150" y="190" width="55" height="10" rx="5" fill="#0b1f3a"/><rect x="215" y="190" width="45" height="10" rx="5" fill="#14b8a6"/>
+        <rect x="300" y="46" width="190" height="104" rx="14" fill="#12305a"/>
+        <rect x="320" y="104" width="22" height="30" rx="4" fill="#1d6fe0"/><rect x="352" y="84" width="22" height="50" rx="4" fill="#14b8a6"/>
+        <rect x="384" y="94" width="22" height="40" rx="4" fill="#1d6fe0"/><rect x="416" y="68" width="22" height="66" rx="4" fill="#14b8a6"/>
+        <rect x="448" y="78" width="22" height="56" rx="4" fill="#1d6fe0"/>
+        <rect x="320" y="62" width="60" height="7" rx="3.5" fill="#7d92b3"/>
+        <circle cx="380" cy="190" r="40" fill="#12305a"/>
+        <circle cx="380" cy="190" r="26" fill="none" stroke="#14b8a6" stroke-width="12" stroke-dasharray="102 61" transform="rotate(-90 380 190)"/>
+        <circle cx="380" cy="190" r="26" fill="none" stroke="#1d6fe0" stroke-width="12" stroke-dasharray="40 123" stroke-dashoffset="-102" transform="rotate(-90 380 190)"/>
+        <rect x="430" y="168" width="64" height="44" rx="12" fill="#14b8a6"/>
+        <text x="462" y="196" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff">GST</text>
+      </svg>
+    </div>
+    <div class="foot">For authorised users only. Sessions end automatically after a period of inactivity.</div>
+  </section>
+
+  <section class="form-panel">
+    <div class="card">
+      <div class="mini-logo"><div class="logo">G</div><span>GST Invoicing &amp;<br>Return Filing System</span></div>
+      <h2>Welcome back</h2>
+      <p class="lead">Sign in to continue to your workspace.</p>
+
+      <div class="banner info" id="info" role="status"></div>
+      <div class="banner err" id="err" role="alert"></div>
+
+      <form id="lf" novalidate>
+        <div class="field">
+          <label for="u">Username or email</label>
+          <div class="input" id="uw">
+            <svg class="lead-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="you@company.com" autofocus>
+          </div>
+          <div class="msg" id="um"></div>
+        </div>
+        <div class="field">
+          <label for="p">Password</label>
+          <div class="input" id="pw">
+            <svg class="lead-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input id="p" name="password" type="password" autocomplete="current-password" placeholder="Enter your password">
+            <button type="button" class="eye" id="eye" aria-label="Show password" title="Show / hide password">
+              <svg id="eyeOn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="eyeOff" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+          <div class="msg" id="pm"></div>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="r"> Remember me</label>
+          <a href="#" class="link" id="forgot">Forgot password?</a>
+        </div>
+        <button class="btn" id="btn" type="submit"><span class="spin"></span><span id="btnText">Sign in</span></button>
+      </form>
+
+      <div class="help" id="help">Password reset by email is not set up in this installation. Please contact your administrator, who can reset your password from <b>User Management</b>.</div>
+      <div class="secure"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Your session is protected. Access depends on your assigned role.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+
+  function safeNext() {
+    const n = params.get('next') || '';
+    return /^[a-z0-9_\-]+\.html(\?[\w=&%.\-]*)?$/i.test(n) && n.indexOf('login.html') !== 0 ? n : 'index.html';
+  }
+  function setBanner(el, msg) { el.textContent = msg || ''; el.classList.toggle('show', !!msg); if (el.id === 'err' && msg) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; } }
+
+  if (params.get('expired')) setBanner($('info'), 'Your session has ended. Please sign in again.');
+  if (params.get('loggedout')) setBanner($('info'), 'You have been signed out.');
+
+  // already signed in? go straight to the app
+  fetch('/api/auth/me').then(r => { if (r.ok) location.replace(safeNext()); }).catch(() => {});
+
+  $('eye').addEventListener('click', () => {
+    const show = $('p').type === 'password';
+    $('p').type = show ? 'text' : 'password';
+    $('eyeOn').style.display = show ? 'none' : ''; $('eyeOff').style.display = show ? '' : 'none';
+    $('eye').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    $('p').focus();
+  });
+  $('forgot').addEventListener('click', e => { e.preventDefault(); $('help').classList.toggle('show'); });
+
+  function field(wrapId, msgId, text) { $(wrapId).classList.toggle('bad', !!text); $(msgId).textContent = text || ''; return !text; }
+  $('u').addEventListener('input', () => field('uw', 'um', ''));
+  $('p').addEventListener('input', () => field('pw', 'pm', ''));
+
+  $('lf').addEventListener('submit', async e => {
+    e.preventDefault();
+    setBanner($('err'), '');
+    const u = $('u').value.trim(), p = $('p').value;
+    const okU = field('uw', 'um', u ? '' : 'Enter your username or email');
+    const okP = field('pw', 'pm', p ? '' : 'Enter your password');
+    if (!okU || !okP) { (okU ? $('p') : $('u')).focus(); return; }
+
+    $('btn').classList.add('loading'); $('btn').disabled = true; $('btnText').textContent = 'Signing in...';
+    try {
+      const body = new URLSearchParams({ username: u, password: p });
+      if ($('r').checked) body.set('remember', 'on');
+      const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+      let data = null; try { data = await res.json(); } catch (x) { /* no body */ }
+      if (res.ok) { location.href = safeNext(); return; }
+      setBanner($('err'), (data && data.error) || 'Sign-in failed (' + res.status + ')');
+      $('p').value = ''; $('p').focus();
+    } catch (x) {
+      setBanner($('err'), 'Cannot reach the server. Check that the application is running.');
+    }
+    $('btn').classList.remove('loading'); $('btn').disabled = false; $('btnText').textContent = 'Sign in';
+  });
+})();
+</script>
+</body>
+</html>

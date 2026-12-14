@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const $ = id => document.getElementById(id);
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById('view').innerHTML = `
+  <h1>Purchase Invoices</h1><p class="sub">Supplier bills for each client. Input tax credit is checked on the ITC Reconciliation page.</p>
+  <div class="card"><h2>Record purchase bill</h2>
+    <form id="f" class="row">
+      <div><label>Client *</label><select id="pc" required>${await clientSelectHtml('1', '')}</select></div>
+      <div><label>Supplier (optional)</label><select id="ps"><option value="">Enter new supplier below</option></select></div>
+      <div><label>Supplier name</label><input id="sn"></div>
+      <div><label>Supplier GSTIN</label><input id="sg" maxlength="15"></div>
+      <div><label>Bill no. *</label><input id="bn" required></div>
+      <div><label>Date *</label><input type="date" id="pd" value="${today}" required></div>
+      <div><label>Taxable value (₹) *</label><input type="number" step="0.01" min="0" id="tv" required></div>
+      <div><label>GST rate (%) *</label><input type="number" step="0.01" min="0" max="100" id="gr" required></div>
+      <div><button>Add</button></div>
+    </form>
+    <p class="muted">Pick a saved supplier, or enter a name and GSTIN (a supplier record is created automatically). CGST+SGST applies when the supplier is in the client's state, otherwise IGST.</p></div>
+  <div class="card"><div class="filters" style="margin-bottom:10px"><div><label>Show client</label><select id="fc">${await clientSelectHtml('', 'All clients')}</select></div></div>
+    <div class="table-scroll"><table><thead><tr><th>Client</th><th>Supplier</th><th>GSTIN</th><th>Bill</th><th>Date</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th></tr></thead><tbody id="rows"></tbody></table></div></div>`;
+  async function suppliers() {
+    const d = await api('/api/suppliers?' + new URLSearchParams({ clientId: $('pc').value, status: 'ACTIVE', size: 100 }));
+    $('ps').innerHTML = '<option value="">Enter new supplier below</option>' + d.rows.map(s => `<option value="${s.supplier_id}">${esc(s.name)} (${esc(s.gstin)})</option>`).join('');
+  }
+  async function load() {
+    const rows = await api('/api/purchases' + ($('fc').value ? '?clientId=' + $('fc').value : ''));
+    $('rows').innerHTML = rows.length ? rows.map(r => `<tr><td>${esc(r.client_name)}</td><td>${esc(r.supplier_name)}</td><td style="white-space:nowrap">${esc(r.supplier_gstin)}</td><td>${esc(r.bill_no)}</td><td>${esc(r.pdate)}</td>
+      <td class="n">${inr(r.taxable_value)}</td><td class="n">${inr(r.cgst)}</td><td class="n">${inr(r.sgst)}</td><td class="n">${inr(r.igst)}</td></tr>`).join('')
+      : '<tr><td colspan="9"><div class="empty">No purchase bills yet.</div></td></tr>';
+  }
+  $('pc').onchange = () => suppliers().catch(() => {});
+  $('fc').onchange = () => load().catch(e => toast(e.message, 'error'));
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/purchases', { method: 'POST', body: { clientId: Number($('pc').value), supplierId: Number($('ps').value) || null, supplierName: $('sn').value,
+        supplierGstin: $('sg').value, billNo: $('bn').value, purchaseDate: $('pd').value, taxableValue: Number($('tv').value), gstRate: Number($('gr').value) } });
+      toast(r.message); const c = $('pc').value; e.target.reset(); $('pc').value = c; $('pd').value = today; await suppliers(); await load();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  try { await suppliers(); await load(); } catch (e) { toast(e.message, 'error'); }
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const f = { clientId: '', q: '', status: '', page: 1 };
+  const $ = id => document.getElementById(id);
+  document.getElementById('view').innerHTML = `
+  <div class="page-head"><div><h1>Suppliers</h1><p class="sub">Vendors each client buys from. Purchase invoices and ITC reconciliation use these records.</p></div>
+    <button id="addBtn">＋ Add supplier</button></div>
+  <div class="card"><div class="filters">
+    <div><label>Client</label><select id="fc">${await clientSelectHtml('', 'All clients')}</select></div>
+    <div><label>Search (name or GSTIN)</label><input id="fq"></div>
+    <div><label>Status</label><select id="fs"><option value="">All</option><option>ACTIVE</option><option>INACTIVE</option></select></div>
+    <div style="display:flex;gap:8px"><button id="go">Search</button><button class="sec" id="clr">Clear</button></div></div></div>
+  <div class="card"><div class="table-scroll"><table><thead><tr><th>Supplier</th><th>GSTIN</th><th>State</th><th>Client</th><th>Contact</th><th class="n">Purchases</th><th>Status</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody></table></div><div id="pg"></div></div>`;
+  let list = [];
+  async function load() {
+    try {
+      const d = await api('/api/suppliers?' + new URLSearchParams({ clientId: f.clientId, q: f.q, status: f.status, page: f.page, size: 25 }));
+      list = d.rows;
+      $('rows').innerHTML = d.rows.length ? d.rows.map(r => `<tr><td style="min-width:150px"><b>${esc(r.name)}</b></td><td style="white-space:nowrap">${esc(r.gstin)}</td>
+        <td style="white-space:nowrap">${esc(r.state_code)} · ${esc(stateName(r.state_code))}</td><td>${esc(r.client_name)}</td>
+        <td>${esc(r.contact_name || '—')}<br><span class="muted">${esc(r.contact_phone || '')}</span></td><td class="n">${r.purchase_count}</td>
+        <td>${statusBadge(r.status)}</td><td><button class="sec sm" onclick="editSupplier(${r.supplier_id})">Edit</button></td></tr>`).join('')
+        : '<tr><td colspan="8"><div class="empty">No suppliers found. Add one, or record a purchase bill: the supplier is created from its GSTIN.</div></td></tr>';
+      $('pg').innerHTML = pager(d); wirePager($('pg'), n => { f.page = n; load(); });
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  $('go').onclick = () => { f.clientId = $('fc').value; f.q = $('fq').value; f.status = $('fs').value; f.page = 1; load(); };
+  $('clr').onclick = () => { $('fc').value = ''; $('fq').value = ''; $('fs').value = ''; f.clientId = f.q = f.status = ''; f.page = 1; load(); };
+
+  async function form(s) {
+    return `<div class="stack">
+      <div><label>Client *</label><select id="mc">${await clientSelectHtml(s ? s.client_id : f.clientId, '')}</select></div>
+      <div><label>Supplier name *</label><input id="mn" maxlength="150" value="${esc(s ? s.name : '')}"></div>
+      <div><label>GSTIN *</label><input id="mg" maxlength="15" value="${esc(s ? s.gstin : '')}" autocomplete="off"><div class="field-msg" id="mgm"></div></div>
+      <div><label>State *</label><select id="ms"><option value="">Select state</option>${stateOptions(s ? s.state_code : '')}</select></div>
+      <div><label>Address</label><input id="ma" maxlength="250" value="${esc(s ? s.address : '')}"></div>
+      <div><label>Contact person</label><input id="mp" maxlength="100" value="${esc(s ? s.contact_name : '')}"></div>
+      <div><label>Phone</label><input id="mt" maxlength="20" value="${esc(s ? s.contact_phone : '')}"></div>
+      <div><label>Email</label><input id="me" maxlength="120" value="${esc(s ? s.contact_email : '')}"></div>
+      <div><label>Status</label><select id="mz"><option ${s && s.status === 'INACTIVE' ? '' : 'selected'}>ACTIVE</option><option ${s && s.status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option></select></div></div>`;
+  }
+  async function open(s) {
+    const m = openModal(s ? 'Edit supplier' : 'Add supplier', await form(s),
+      '<button class="sec" onclick="closeModal()">Cancel</button><button class="primary" id="save">Save supplier</button>');
+    const g = m.querySelector('#mg');
+    g.addEventListener('input', async () => {
+      const v = g.value.trim().toUpperCase(); g.value = v;
+      if (v.length >= 2 && !m.querySelector('#ms').value) m.querySelector('#ms').value = v.substring(0, 2);
+      const msg = m.querySelector('#mgm');
+      if (v.length === 15) { try { const r = await api('/api/gstin/validate?gstin=' + v); msg.textContent = (r.valid ? '✓ ' : '✗ ') + r.message; msg.className = 'field-msg ' + (r.valid ? 'ok' : 'err'); } catch (e) {} }
+      else msg.textContent = '';
+    });
+    m.querySelector('#save').onclick = async () => {
+      const body = { clientId: Number(m.querySelector('#mc').value) || null, name: m.querySelector('#mn').value, gstin: m.querySelector('#mg').value,
+        stateCode: m.querySelector('#ms').value, address: m.querySelector('#ma').value, contactName: m.querySelector('#mp').value,
+        contactPhone: m.querySelector('#mt').value, contactEmail: m.querySelector('#me').value, status: m.querySelector('#mz').value };
+      try {
+        const r = s ? await api('/api/suppliers/' + s.supplier_id, { method: 'PUT', body }) : await api('/api/suppliers', { method: 'POST', body });
+        closeModal(); toast(r.message); load();
+      } catch (e) { toast(e.message, 'error'); }
+    };
+  }
+  $('addBtn').onclick = () => open(null);
+  window.editSupplier = id => open(list.find(x => x.supplier_id === id));
+  load();
+
+})();
+</script>
+</body>
+</html>

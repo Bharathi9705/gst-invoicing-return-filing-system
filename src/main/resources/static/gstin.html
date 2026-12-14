@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  document.getElementById('view').innerHTML = `
+  <h1>GSTIN Management</h1>
+  <p class="sub">Check any GSTIN and review the GSTINs stored for clients and customers.</p>
+  <div class="card"><h2>GSTIN checker</h2>
+    <form id="vf" class="row"><div><label>GSTIN</label><input id="vg" maxlength="15" placeholder="15 characters" autocomplete="off"></div>
+      <div><button>Check</button></div></form>
+    <div id="vr" style="margin-top:12px"></div>
+    <p class="muted" style="margin-top:10px">Validation uses the Oracle package <code>gst_pkg</code> (length, state code, PAN pattern, 14th character, check digit). It checks the format only. It does not confirm that the GSTIN is actually registered with the GST authorities.</p></div>
+  <div class="card"><h2>Stored GSTINs</h2><div id="sum" class="muted" style="margin-bottom:10px"></div>
+    <div class="table-scroll"><table><thead><tr><th>Source</th><th>ID</th><th>Name</th><th>GSTIN</th><th>State</th><th>Result</th><th>Reason</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody></table></div></div>`;
+  const $ = id => document.getElementById(id);
+  $('vf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const g = $('vg').value.trim().toUpperCase();
+    try {
+      const r = await api('/api/gstin/validate?gstin=' + encodeURIComponent(g));
+      $('vr').innerHTML = `<span class="badge ${r.valid ? 'ok' : 'err'}">${r.valid ? 'Valid format' : 'Invalid'}</span> ${esc(r.message)}`;
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  try {
+    const d = await api('/api/gstin/register');
+    if (d.warning) toast(d.warning, 'error');
+    const valid = d.rows.filter(r => Number(r.valid) === 1).length;
+    $('sum').textContent = d.rows.length + ' GSTIN(s): ' + valid + ' pass the check, ' + (d.rows.length - valid) + ' do not.';
+    $('rows').innerHTML = d.rows.length ? d.rows.map(r => `<tr><td><span class="badge ${r.source === 'CLIENT' ? '' : 'gray'}">${esc(r.source)}</span></td>
+      <td>${r.ref_id}</td><td>${esc(r.name)}</td><td>${esc(r.gstin)}</td><td>${esc(r.state_code)} · ${esc(stateName(r.state_code))}</td>
+      <td><span class="badge ${Number(r.valid) === 1 ? 'ok' : 'err'}">${Number(r.valid) === 1 ? 'Valid' : 'Invalid'}</span></td>
+      <td class="muted">${esc(r.message || '')}</td></tr>`).join('') : '<tr><td colspan="7" class="muted">No GSTINs stored yet</td></tr>';
+  } catch (e) { toast(e.message, 'error'); }
+
+})();
+</script>
+</body>
+</html>

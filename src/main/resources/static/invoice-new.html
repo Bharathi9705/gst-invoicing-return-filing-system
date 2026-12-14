@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoicing</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  let custs = [], prods = [];
+  try { custs = await api('/api/customers'); prods = await api('/api/products'); } catch (e) { toast(e.message, 'error'); }
+  const prodOptions = prods.map(p => `<option value="${p.product_id}">${esc(p.name)} (₹${inr(p.unit_price)}, ${p.gst_rate}%)</option>`).join('');
+  document.getElementById('view').innerHTML = `
+  <h1>Create invoice</h1>
+  <form id="f" class="card">
+    <div class="row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+      <div><label>Customer</label><select id="cust" required>${custs.map(c =>
+        `<option value="${c.customer_id}">${esc(c.name)} (${esc(c.state_code)}${c.gstin ? ', B2B' : ', B2C'})</option>`).join('')}</select></div>
+      <div><label>Place of supply (blank = customer's state)</label><select id="pos"><option value="">— customer's state —</option>${stateOptions('')}</select></div>
+    </div>
+    <h2 style="margin-top:18px">Items</h2>
+    <table><thead><tr><th>Product</th><th>Quantity</th><th></th></tr></thead><tbody id="items"></tbody></table>
+    <p><button type="button" class="sec" id="add">+ Add item</button></p>
+    <button>Generate invoice</button>
+    <p class="muted">Tax is calculated in the database by the PL/SQL procedure <code>calc_invoice_tax</code>: same state → CGST+SGST, different state → IGST.</p>
+  </form>`;
+  function addRow() {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><select class="prod" required>${prodOptions}</select></td>
+      <td><input class="qty" type="number" min="0.01" step="0.01" value="1" required></td>
+      <td><button type="button" class="sec" onclick="this.closest('tr').remove()">✕</button></td>`;
+    document.getElementById('items').appendChild(tr);
+  }
+  document.getElementById('add').addEventListener('click', addRow);
+  addRow();
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const items = [...document.querySelectorAll('#items tr')].map(tr => ({
+      productId: Number(tr.querySelector('.prod').value), qty: Number(tr.querySelector('.qty').value) }));
+    try {
+      const r = await api('/api/invoices', { method: 'POST', body: {
+        customerId: Number(document.getElementById('cust').value),
+        placeOfSupply: document.getElementById('pos').value, items } });
+      location.href = 'invoice.html?id=' + r.invoiceId;
+    } catch (err) { toast(err.message, 'error'); }
+  });
+
+})();
+</script>
+</body>
+</html>

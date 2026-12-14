@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  document.getElementById('view').innerHTML = `
+  <div class="page-head"><div><h1>User Management</h1><p class="sub">Create accounts, assign roles and reset passwords. Administrators have full access; accountants cannot open this page, Audit Logs or edit clients.</p></div>
+    <button id="addBtn">＋ Add user</button></div>
+  <div class="card"><div class="table-scroll"><table><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody></table></div></div>`;
+  let users = [];
+  const $ = id => document.getElementById(id);
+  async function load() {
+    users = await api('/api/users');
+    $('rows').innerHTML = users.map(u => `<tr><td><b>${esc(u.full_name)}</b><br><span class="muted">${esc(u.username)}${u.username === ME.username ? ' (you)' : ''}</span></td>
+      <td>${esc(u.email)}</td><td><span class="badge ${u.role === 'ADMIN' ? '' : 'ok'}">${esc(u.role)}</span></td>
+      <td><span class="badge ${u.enabled === 'Y' ? 'ok' : 'gray'}">${u.enabled === 'Y' ? 'Active' : 'Disabled'}</span></td>
+      <td class="muted">${esc(u.last_login_s || 'Never')}</td>
+      <td style="white-space:nowrap"><button class="sec sm" onclick="editUser(${u.user_id})">Edit</button>
+        <button class="sec sm" onclick="resetUser(${u.user_id})">Reset password</button></td></tr>`).join('');
+  }
+  function userForm(u) {
+    return `<div class="stack">
+      ${u ? '' : '<div><label>Username *</label><input id="fu" maxlength="30" placeholder="lowercase letters, digits . - _" autocomplete="off"></div>'}
+      <div><label>Full name *</label><input id="ff" maxlength="100" value="${esc(u ? u.full_name : '')}"></div>
+      <div><label>Email *</label><input id="fe" type="email" maxlength="120" value="${esc(u ? u.email : '')}"></div>
+      <div><label>Role *</label><select id="fr"><option value="ACCOUNTANT" ${u && u.role === 'ACCOUNTANT' ? 'selected' : ''}>ACCOUNTANT</option><option value="ADMIN" ${u && u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option></select></div>
+      ${u ? `<div><label>Status</label><select id="fs"><option value="Y" ${u.enabled === 'Y' ? 'selected' : ''}>Active</option><option value="N" ${u.enabled === 'N' ? 'selected' : ''}>Disabled</option></select></div>`
+          : '<div><label>Initial password *</label><input id="fp" type="password" autocomplete="new-password"><div class="muted">At least 8 characters with a letter and a digit.</div></div>'}</div>`;
+  }
+  $('addBtn').onclick = () => {
+    const m = openModal('Add user', userForm(null), '<button class="sec" onclick="closeModal()">Cancel</button><button class="primary" id="go">Create user</button>');
+    m.querySelector('#go').onclick = async () => {
+      try {
+        const r = await api('/api/users', { method: 'POST', body: { username: m.querySelector('#fu').value, fullName: m.querySelector('#ff').value,
+          email: m.querySelector('#fe').value, role: m.querySelector('#fr').value, password: m.querySelector('#fp').value } });
+        closeModal(); toast(r.message); load();
+      } catch (e) { toast(e.message, 'error'); }
+    };
+  };
+  window.editUser = function (id) {
+    const u = users.find(x => x.user_id === id);
+    const m = openModal('Edit ' + u.username, userForm(u), '<button class="sec" onclick="closeModal()">Cancel</button><button class="primary" id="go">Save changes</button>');
+    if (u.username === ME.username) { m.querySelector('#fr').disabled = true; m.querySelector('#fs').disabled = true; }
+    m.querySelector('#go').onclick = async () => {
+      try {
+        const r = await api('/api/users/' + id, { method: 'PUT', body: { fullName: m.querySelector('#ff').value, email: m.querySelector('#fe').value,
+          role: m.querySelector('#fr').value, enabled: m.querySelector('#fs').value === 'Y' } });
+        closeModal(); toast(r.message); load();
+      } catch (e) { toast(e.message, 'error'); }
+    };
+  };
+  window.resetUser = function (id) {
+    const u = users.find(x => x.user_id === id);
+    const m = openModal('Reset password for ' + u.username, '<div class="stack"><div><label>New password</label><input id="np" type="password" autocomplete="new-password"><div class="muted">At least 8 characters with a letter and a digit. Share it with the user securely.</div></div></div>',
+      '<button class="sec" onclick="closeModal()">Cancel</button><button class="primary" id="go">Reset password</button>');
+    m.querySelector('#go').onclick = async () => {
+      try { const r = await api('/api/users/' + id + '/reset-password', { method: 'POST', body: { newPassword: m.querySelector('#np').value } }); closeModal(); toast(r.message); }
+      catch (e) { toast(e.message, 'error'); }
+    };
+  };
+  try { await load(); } catch (e) { toast(e.message, 'error'); }
+
+})();
+</script>
+</body>
+</html>

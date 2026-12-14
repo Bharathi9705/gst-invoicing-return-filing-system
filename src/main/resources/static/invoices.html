@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoicing</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const qs = new URLSearchParams(location.search);
+  const q = qs.get('q') || '', from = qs.get('from') || '', to = qs.get('to') || '';
+  let d;
+  try { d = await api('/api/invoices?' + new URLSearchParams({ q, from, to }).toString()); }
+  catch (e) { toast(e.message, 'error'); document.getElementById('view').innerHTML = ''; return; }
+  const csvLink = '/api/export/invoices.csv?' + new URLSearchParams({ q, from, to }).toString();
+  document.getElementById('view').innerHTML = `
+  <h1>Invoices</h1>
+  <p class="sub">Search by invoice number or customer, and filter by date.</p>
+  <form method="get" class="card row noprint">
+    <div><label>Search (invoice no. / customer)</label><input name="q" value="${esc(q)}" placeholder="e.g. Kovai or 00002"></div>
+    <div><label>From</label><input type="date" name="from" value="${esc(from)}"></div>
+    <div><label>To</label><input type="date" name="to" value="${esc(to)}"></div>
+    <div style="display:flex;gap:8px"><button>Search</button><a class="btn sec" href="invoices.html">Clear</a>
+      <a class="btn sec" href="${csvLink}">⬇ CSV</a></div>
+  </form>
+  <div class="card"><table>
+    <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th>Type</th><th>POS</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Total</th></tr></thead>
+    <tbody>${d.rows.length ? d.rows.map(r => `<tr>
+      <td><a href="invoice.html?id=${r.invoice_id}">${esc(r.inv_no)}</a></td><td>${esc(r.inv_date_s)}</td><td>${esc(r.name)}</td><td>${badge(r.gstin)}</td><td>${esc(r.place_of_supply)}</td>
+      <td class="n">${inr(r.taxable_total)}</td><td class="n">${inr(r.cgst)}</td><td class="n">${inr(r.sgst)}</td><td class="n">${inr(r.igst)}</td><td class="n">${inr(r.grand_total)}</td></tr>`).join('')
+      + `<tr><td colspan="5"><b>${d.totals.count} invoice(s)</b></td><td class="n"><b>${inr(d.totals.taxable)}</b></td><td class="n" colspan="3"><b>Tax ${inr(d.totals.tax)}</b></td><td class="n"><b>${inr(d.totals.grand)}</b></td></tr>`
+      : '<tr><td colspan="10" class="muted">No invoices found</td></tr>'}</tbody></table></div>`;
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script src="js/chart.umd.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const period = new URLSearchParams(location.search).get('period');
+  let d, cs = null;
+  try {
+    const [a, b] = await Promise.all([
+      api('/api/dashboard' + (period ? '?period=' + encodeURIComponent(period) : '')),
+      api('/api/client-summary').catch(() => null)]);
+    d = a; cs = b;
+  } catch (e) { toast(e.message, 'error'); document.getElementById('view').innerHTML = ''; return; }
+
+  let ca = null;
+  try { ca = await api('/api/ca-overview?period=' + encodeURIComponent(d.period)); } catch (e) { /* section is skipped */ }
+  const b = d.business || {};
+  const money = v => '₹' + inr(v);
+  const first = (ME.full_name || '').split(' ')[0];
+  const trend = t => {
+    const p = Number(t.pct || 0).toFixed(1);
+    const m = { up: ['up', '▲ ' + p + '% vs last month'], down: ['down', '▼ ' + p + '% vs last month'],
+                flat: ['flat', '– 0.0% vs last month'], new: ['up', '▲ new this month'], none: ['flat', '– no data last month'] };
+    const x = m[t.dir] || m.none;
+    return `<div class="trend ${x[0]}">${x[1]}</div>`;
+  };
+  const kpi = (cls, ic, label, valueAttr, valueText, t) =>
+    `<div class="kpi ${cls}"><div class="ico">${icon(ic, 22)}</div><div class="body"><div class="l">${label}</div>
+      <div class="v" ${valueAttr}>${valueText}</div>${trend(t)}</div></div>`;
+  const rank = rows => rows.length ? rows.map((r, i) =>
+    `<div class="rank"><div class="no">${i + 1}</div><div class="info"><div class="top"><span>${esc(r.name)}</span><b>${money(r.taxable)}</b></div>
+     <div class="bar"><i style="width:${r.pct}%"></i></div></div></div>`).join('') : '<div class="empty">No sales yet.</div>';
+  const mixTotal = d.mix.reduce((a, c) => a + c, 0);
+
+
+  const kp = (cls, ic, label, val, sub) => `<div class="kpi ${cls}"><div class="ico">${icon(ic, 22)}</div><div class="body"><div class="l">${label}</div><div class="v">${val}</div><div class="trend flat">${sub || ''}</div></div></div>`;
+  const pendingOf = c => Number(c.NOT_STARTED) + Number(c.IN_PROGRESS) + Number(c.PREPARED);
+  let caHtml = '';
+  if (ca) {
+    const itc = ca.itc, fl = ca.filing;
+    const unrec = itc ? Number(itc.mismatched) + Number(itc.missing) + Number(itc.not_in_books) : null;
+    const liability = (ca.outputTax && itc) ? Number(ca.outputTax.tax) - Number(itc.eligible_itc) : null;
+    const filingTotal = fl ? Number(fl.TOTAL) : 0, reconTotal = itc ? Number(itc.total) : 0;
+    caHtml = `<h2 class="section-title">CA firm overview · ${esc(d.periodLabel)}</h2>
+    ${ca.warnings && ca.warnings.length ? `<div class="note" style="margin-bottom:14px">Some sections are not available yet. Run the database scripts 08 and 09 (python setup_db.py --only 08_suppliers_itc.sql, then 09_filing.sql).</div>` : ''}
+    <div class="grid">
+      ${kp('', 'briefcase', 'Registered clients', ca.clients ? ca.clients.total : '–', ca.clients ? ca.clients.active + ' active' : '')}
+      ${kp('k2', 'file', 'Sales invoices', ca.invoices ? ca.invoices.sales : '–', 'all clients, all time')}
+      ${kp('k3', 'cart', 'Purchase invoices', ca.invoices ? ca.invoices.purchases : '–', 'all clients, all time')}
+      ${kp('k4', 'percent', 'GST liability', liability === null ? '–' : money(Math.abs(liability)), liability === null ? '' : (liability >= 0 ? 'output tax − eligible ITC' : 'credit: ITC exceeds output tax'))}
+      ${kp('k2', 'refresh', 'Eligible ITC', itc ? money(itc.eligible_itc) : '–', 'matched in the ITC ledger')}
+      ${kp('k3', 'warn', 'Unreconciled invoices', unrec === null ? '–' : unrec, 'mismatched, missing or not in books')}
+      ${kp('', 'check', 'Returns filed', fl ? fl.FILED : '–', 'for ' + esc(d.periodLabel))}
+      ${kp('k4', 'calendar', 'Returns overdue', ca.filingOverdueAll ? ca.filingOverdueAll.c : '–', 'all periods, not marked filed')}
+    </div>
+    <div class="two">
+      <div class="card"><h2>Client filing compliance · ${esc(d.periodLabel)}</h2>${filingTotal > 0 ? '<div class="cwrap"><canvas id="filingChart"></canvas></div>'
+        : '<div class="empty">No filing records for this month yet. Generate the calendar on the Filing Status page.</div>'}</div>
+      <div class="card"><h2>Overdue clients</h2>${ca.overdueClients && ca.overdueClients.length ? ca.overdueClients.map(o => `<div class="due"><div><b>${esc(o.business_name)}</b><br><span class="muted">Oldest due ${esc(o.oldest_due)}</span></div>
+        <span class="pill overdue">${o.overdue_returns} overdue</span></div>`).join('') + '<p style="margin:10px 0 0"><a href="filing.html">Open Filing Status</a></p>'
+        : '<div class="empty">No overdue returns.</div>'}</div>
+    </div>
+    <div class="three">
+      <div class="card"><h2>ITC reconciliation · ${esc(d.periodLabel)}</h2>${reconTotal > 0 ? '<div class="cwrap" style="height:230px"><canvas id="reconChart"></canvas></div>'
+        : '<div class="empty">No purchase or ITC ledger records for this month.</div>'}</div>
+      <div class="card"><h2>Upcoming GST deadlines</h2>${ca.upcoming && ca.upcoming.length ? ca.upcoming.map(u => `<div class="due"><div><b>${esc(u.return_type)} · ${esc(u.period)}</b><br><span class="muted">${esc(u.due_date_s)} · ${u.pending} of ${u.total} client(s) pending</span></div>
+        <span class="pill ${Number(u.days_left) <= 7 ? 'soon' : 'ok'}">${Number(u.days_left) === 0 ? 'Due today' : u.days_left + ' day(s) left'}</span></div>`).join('')
+        : '<div class="empty">No pending deadlines in the filing calendar.</div>'}</div>
+      <div class="card"><h2>ITC mismatch alerts</h2>${ca.mismatchAlerts && ca.mismatchAlerts.length ? ca.mismatchAlerts.map(m => `<div class="due"><div><b>${esc(m.business_name)}</b><br><span class="muted">${esc(m.invoice_no)} · ${esc(m.gstin)}</span></div>
+        ${statusBadge(m.status)}</div>`).join('') + '<p style="margin:10px 0 0"><a href="itc.html">Open ITC Reconciliation</a></p>'
+        : '<div class="empty">No ITC issues for this month.</div>'}</div>
+    </div>
+    <h2 class="section-title">Original client analytics · ${esc(b.name || '')}</h2>`;
+  }
+
+  document.getElementById('view').innerHTML = `
+  <div class="page-head hello"><div><h1>Welcome back, ${esc(first)}</h1>
+    <p class="sub">${esc(b.name || '')} · GSTIN ${esc(b.gstin || '')} · ${esc(stateName(b.state_code))} · Showing <b>${esc(d.periodLabel)}</b></p></div>
+    <form class="pnav noprint" onsubmit="event.preventDefault(); location.href='index.html?period=' + document.getElementById('pm').value;">
+      <a class="btn sec sm" href="index.html?period=${d.prevPeriod}" aria-label="Previous month">◀</a>
+      <input type="month" id="pm" value="${d.period}"><button class="sm">Go</button>
+      <a class="btn sec sm" href="index.html?period=${d.nextPeriod}" aria-label="Next month">▶</a>
+      <a class="btn sec sm" href="index.html">This month</a></form></div>
+
+  ${caHtml}
+  <div class="grid">
+    ${kpi('', 'file', 'Invoices', `data-count="${d.cur.cnt}"`, d.cur.cnt, d.trends.cnt)}
+    ${kpi('k2', 'chart', 'Taxable value', `data-count="${d.cur.taxable}" data-money="1"`, money(d.cur.taxable), d.trends.taxable)}
+    ${kpi('k3', 'percent', 'GST collected', `data-count="${d.cur.tax}" data-money="1"`, money(d.cur.tax), d.trends.tax)}
+    ${kpi('k4', 'refresh', 'Input tax credit', `data-count="${d.cur.itc}" data-money="1"`, money(d.cur.itc), d.trends.itc)}
+  </div>
+  <div class="card">${d.net >= 0 ? '<b>Estimated net GST payable:</b> ' + money(d.net) : '<b>Estimated credit carried forward:</b> ' + money(-d.net)}
+    <span class="muted"> · output tax − ITC. Generate GSTR-3B on the GST Returns page for the official summary.</span></div>
+
+  <div class="two">
+    <div class="card"><h2>Sales &amp; GST collected · 6 months</h2><div class="cwrap"><canvas id="salesChart"></canvas></div></div>
+    <div class="card"><h2>Tax mix · ${esc(d.periodLabel)}</h2>${mixTotal > 0 ? '<div class="cwrap"><canvas id="mixChart"></canvas></div>' : '<div class="empty">No tax data for this month.</div>'}</div>
+  </div>
+  <div class="two">
+    <div class="card"><h2>Output tax vs Input tax credit</h2><div class="cwrap"><canvas id="itcChart"></canvas></div></div>
+    <div class="card"><h2>GST due dates · ${esc(d.periodLabel)}</h2><p class="muted" style="margin-top:-6px">Standard monthly due dates for this tax period</p>
+      ${d.due.map(x => `<div class="due"><div><b>${esc(x.form)}</b><br><span class="muted">${esc(x.date)}</span></div>
+        <span class="pill ${x.status === 'overdue' ? 'passed' : x.status}">${x.left < 0 ? 'Date passed ' + (-x.left) + ' day(s) ago' : (x.left === 0 ? 'Due today' : x.left + ' day(s) left')}</span></div>`).join('')}
+      <p class="muted" style="margin-top:10px">Standard monthly dates (11th and 20th of the next month). Extensions are announced from time to time, so confirm on the GST portal.</p></div>
+  </div>
+
+  <div class="three">
+    <div class="card"><h2>B2B vs B2C · ${esc(d.periodLabel)}</h2>${d.split.length ?
+      '<div class="split">' + d.split.map(s => `<div class="${s.type === 'B2B' ? 's-b2b' : 's-b2c'}" style="width:${s.pct}%"></div>`).join('') + '</div>' +
+      d.split.map(s => `<div style="margin-bottom:6px"><span class="badge ${s.type === 'B2C' ? 'b2c' : ''}">${esc(s.type)}</span> ${s.count} invoice(s) · ${money(s.value)} (${s.pct.toFixed(0)}%)</div>`).join('')
+      : '<div class="empty">No sales this month.</div>'}</div>
+    <div class="card"><h2>Top customers</h2>${rank(d.topCustomers)}</div>
+    <div class="card"><h2>Top products</h2>${rank(d.topProducts)}</div>
+    <div class="card"><h2>Recent activity</h2><ul class="feed">${d.activity.length ? d.activity.map(a =>
+      `<li><div class="dot ${a.kind === 'Purchase' ? 'p' : ''}">${icon(a.kind === 'Invoice' ? 'file' : 'cart', 18)}</div>
+        <div style="flex:1;min-width:0"><b>${esc(a.kind)} ${esc(a.ref)}</b><br><span class="muted">${esc(a.party)} · ${esc(a.dt_s)}</span></div><b>${money(a.amount)}</b></li>`).join('')
+      : '<li class="muted">No activity yet.</li>'}</ul></div>
+  </div>`;
+
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const end = parseFloat(el.dataset.count) || 0, isMoney = el.dataset.money === '1';
+    const fmt = v => (isMoney ? '₹' : '') + v.toLocaleString('en-IN', { minimumFractionDigits: isMoney ? 2 : 0, maximumFractionDigits: isMoney ? 2 : 0 });
+    const t0 = performance.now(), dur = 800;
+    (function step(t) { const k = Math.min((t - t0) / dur, 1), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(end * e); if (k < 1) requestAnimationFrame(step); })(t0);
+  });
+
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const rupee = v => '₹' + Number(v).toLocaleString('en-IN');
+  let charts = [];
+  function build() {
+    if (typeof Chart === 'undefined') return;
+    charts.forEach(c => c.destroy()); charts = [];
+    Chart.defaults.color = css('--muted');
+    Chart.defaults.font.family = '"Segoe UI", system-ui, sans-serif';
+    const grid = css('--line'), c1 = css('--bar1'), c2 = css('--bar2'), L = d.chart.labels;
+    const tip = { callbacks: { label: c => ' ' + c.dataset.label + ': ₹' + Number(c.parsed.y).toLocaleString('en-IN', { minimumFractionDigits: 2 }) } };
+    const yAxis = { beginAtZero: true, grid: { color: grid }, ticks: { callback: rupee } };
+    charts.push(new Chart(document.getElementById('salesChart'), { type: 'bar',
+      data: { labels: L, datasets: [
+        { type: 'bar', label: 'Taxable value', data: d.chart.taxable, backgroundColor: c1, borderRadius: 8, yAxisID: 'y' },
+        { type: 'line', label: 'GST collected', data: d.chart.tax, borderColor: c2, backgroundColor: c2, tension: .35, pointRadius: 5, pointHoverRadius: 7, yAxisID: 'y1' }] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        scales: { x: { grid: { display: false } }, y: yAxis, y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { callback: rupee } } },
+        plugins: { tooltip: tip } } }));
+    charts.push(new Chart(document.getElementById('itcChart'), { type: 'bar',
+      data: { labels: L, datasets: [
+        { label: 'Output tax', data: d.chart.tax, backgroundColor: c2, borderRadius: 6 },
+        { label: 'Input tax credit', data: d.chart.itc, backgroundColor: '#f59e0b', borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        scales: { x: { grid: { display: false } }, y: yAxis }, plugins: { tooltip: tip } } }));
+    if (ca && ca.filing && document.getElementById('filingChart')) {
+      const fl = ca.filing;
+      charts.push(new Chart(document.getElementById('filingChart'), { type: 'doughnut',
+        data: { labels: ['Filed', 'Pending', 'Overdue'], datasets: [{ data: [Number(fl.FILED), pendingOf(fl), Number(fl.OVERDUE)], backgroundColor: ['#10b981', '#f59e0b', '#e11d48'], borderWidth: 0, hoverOffset: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom' } } } }));
+    }
+    if (ca && ca.itc && document.getElementById('reconChart')) {
+      const t = ca.itc;
+      charts.push(new Chart(document.getElementById('reconChart'), { type: 'doughnut',
+        data: { labels: ['Matched', 'Mismatched', 'Missing in ledger', 'Not in books'], datasets: [{ data: [Number(t.matched), Number(t.mismatched), Number(t.missing), Number(t.not_in_books)], backgroundColor: ['#10b981', '#f59e0b', '#e11d48', '#94a3b8'], borderWidth: 0, hoverOffset: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'bottom' } } } }));
+    }
+    const mixEl = document.getElementById('mixChart');
+    if (mixEl) charts.push(new Chart(mixEl, { type: 'doughnut',
+      data: { labels: ['CGST', 'SGST', 'IGST'], datasets: [{ data: d.mix, backgroundColor: [c1, c2, '#f59e0b'], borderWidth: 0, hoverOffset: 8 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom' },
+        tooltip: { callbacks: { label: c => ' ' + c.label + ': ₹' + Number(c.parsed).toLocaleString('en-IN', { minimumFractionDigits: 2 }) } } } } }));
+  }
+  build();
+  window.addEventListener('themechange', build);
+
+})();
+</script>
+</body>
+</html>

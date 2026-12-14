@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoicing</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const id = new URLSearchParams(location.search).get('id');
+  let d;
+  try { d = await api('/api/invoices/' + encodeURIComponent(id)); }
+  catch (e) { toast(e.message, 'error'); document.getElementById('view').innerHTML = '<a class="btn sec" href="invoices.html">← All invoices</a>'; return; }
+  const i = d.invoice, b = d.business, bank = d.bank, intra = d.intra;
+  document.title = i.inv_no + ' · ' + b.name;
+  document.getElementById('view').innerHTML = `
+  <div class="noprint" style="margin-bottom:12px;display:flex;gap:8px"><button onclick="window.print()">🖨 Print / Save as PDF</button><a class="btn sec" href="invoices.html">← All invoices</a></div>
+  <div class="card invoice-doc">
+    <div class="inv-head"><div><b style="font-size:20px">${esc(b.name)}</b><br>
+      <span class="muted">GSTIN: ${esc(b.gstin)}<br>${esc(b.address)}<br>State: ${esc(b.state_code)} - ${esc(stateName(b.state_code))}</span></div><h1>TAX INVOICE</h1></div>
+    <div class="grid" style="margin-bottom:6px">
+      <div><b>Bill to</b><br>${esc(i.cust_name)}<br><span class="muted">GSTIN: ${esc(i.cust_gstin || 'Unregistered')}<br>${esc(i.cust_address)}</span></div>
+      <div style="text-align:right"><b>Invoice No:</b> ${esc(i.inv_no)}<br><b>Date:</b> ${esc(i.inv_date_s)}<br>
+        <b>Place of supply:</b> ${esc(i.place_of_supply)} - ${esc(stateName(i.place_of_supply))}<br>
+        <span class="badge">${intra ? 'Intra-state · CGST + SGST' : 'Inter-state · IGST'}</span></div>
+    </div>
+    <table><thead><tr><th>#</th><th>Item</th><th>HSN</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Taxable</th><th class="n">GST %</th>
+      ${intra ? '<th class="n">CGST</th><th class="n">SGST</th>' : '<th class="n">IGST</th>'}</tr></thead><tbody>
+      ${d.items.map((it, n) => `<tr><td>${n + 1}</td><td>${esc(it.name)}</td><td>${esc(it.hsn_code)}</td><td class="n">${it.qty}</td><td class="n">${inr(it.rate)}</td>
+        <td class="n">${inr(it.taxable_value)}</td><td class="n">${it.gst_rate}</td>
+        ${intra ? `<td class="n">${inr(it.cgst)}</td><td class="n">${inr(it.sgst)}</td>` : `<td class="n">${inr(it.igst)}</td>`}</tr>`).join('')}</tbody></table>
+    <table style="margin-top:14px;max-width:340px;margin-left:auto">
+      <tr><td>Taxable total</td><td class="n">₹${inr(i.taxable_total)}</td></tr>
+      ${intra ? `<tr><td>CGST</td><td class="n">₹${inr(i.cgst)}</td></tr><tr><td>SGST</td><td class="n">₹${inr(i.sgst)}</td></tr>` : `<tr><td>IGST</td><td class="n">₹${inr(i.igst)}</td></tr>`}
+      <tr><td><b>Grand total</b></td><td class="n"><b>₹${inr(i.grand_total)}</b></td></tr></table>
+    <p style="margin:14px 0 4px"><b>Amount in words:</b> ${esc(d.amountInWords)}</p>
+    <div class="grid" style="margin-top:20px">
+      <div><b>Bank details</b><div class="muted">Bank: ${esc(bank.bank)}<br>A/c No: ${esc(bank.account)}<br>IFSC: ${esc(bank.ifsc)}<br>Branch: ${esc(bank.branch)}</div>
+        <p class="muted" style="margin-top:10px"><b>Declaration:</b> We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</p></div>
+      <div style="text-align:right;display:flex;flex-direction:column;justify-content:space-between;min-height:130px"><div><b>For ${esc(b.name)}</b></div>
+        <div style="margin-top:50px;border-top:1px solid var(--line);padding-top:6px" class="muted">Authorised Signatory</div></div>
+    </div>
+    <p class="muted" style="text-align:center;margin-top:16px">This is a computer generated invoice.</p>
+  </div>`;
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoicing</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const table = (new URLSearchParams(location.search).get('table') || '').toUpperCase();
+  let d;
+  try { d = await api('/api/audit' + (table ? '?table=' + encodeURIComponent(table) : '')); }
+  catch (e) { toast(e.message, 'error'); document.getElementById('view').innerHTML = ''; return; }
+  if (d.warning) toast(d.warning, 'error');
+  const tab = (t, label) => `<a class="btn ${table === t ? '' : 'sec'}" href="audit.html${t ? '?table=' + t.toLowerCase() : ''}">${label}</a>`;
+  document.getElementById('view').innerHTML = `
+  <h1>Audit Log</h1>
+  <p class="sub">Written automatically by Oracle triggers (<code>trg_invoice_audit</code>, <code>trg_product_audit</code>, <code>trg_purchase_audit</code>), not by the Java code.</p>
+  <div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap">${tab('', 'All')}${tab('INVOICE', 'Invoices')}${tab('PRODUCT', 'Products')}${tab('PURCHASE', 'Purchases')}</div>
+  <div class="card"><table><thead><tr><th>When</th><th>Table</th><th>Action</th><th>Record</th><th>Old</th><th>New</th><th>By</th></tr></thead><tbody>
+    ${d.rows.length ? d.rows.map(r => `<tr><td>${esc(r.changed_on_s)}</td><td>${esc(r.table_name)}</td>
+      <td><span class="badge ${['UPDATE', 'DELETE'].includes(r.action) ? 'b2c' : ''}">${esc(r.action)}</span></td><td>${r.record_id}</td>
+      <td class="muted">${esc(r.old_values)}</td><td class="muted">${esc(r.new_values)}</td><td class="muted">${esc(r.changed_by)}</td></tr>`).join('')
+      : '<tr><td colspan="7" class="muted">No audit entries yet. Create an invoice or update a product price.</td></tr>'}</tbody></table></div>
+  <div class="card"><h2>Error log (PL/SQL exceptions)</h2><table><thead><tr><th>When</th><th>Source</th><th>Message</th></tr></thead><tbody>
+    ${d.errors.length ? d.errors.map(e => `<tr><td>${esc(e.logged_on_s)}</td><td>${esc(e.source)}</td><td>${esc(e.message)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="muted">No errors logged.</td></tr>'}</tbody></table></div>`;
+
+})();
+</script>
+</body>
+</html>

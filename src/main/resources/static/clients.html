@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const f = { q: new URLSearchParams(location.search).get('q') || '', state: '', status: '', page: 1 };
+  let editingId = null;
+  document.getElementById('view').innerHTML = `
+  <div class="page-head"><div><h1>Client Management</h1>
+    <p class="sub">SME clients managed by the firm: GSTIN, state, contacts and activity at a glance.</p></div>
+    ${isAdmin() ? '<button id="addBtn">＋ Add client</button>' : '<span class="badge gray">View only</span>'}</div>
+
+  <div class="card" id="formCard" hidden>
+    <h2 id="formTitle">Register client</h2>
+    <form id="cf" class="row">
+      <div><label>Business name *</label><input id="bn" required maxlength="150"></div>
+      <div><label>GSTIN *</label><input id="gs" required maxlength="15" placeholder="15 characters" autocomplete="off"><div class="field-msg" id="gmsg"></div></div>
+      <div><label>State *</label><select id="st" required><option value="">Select state</option>${stateOptions('')}</select></div>
+      <div><label>Address</label><input id="ad" maxlength="250"></div>
+      <div><label>Contact person</label><input id="cn" maxlength="100"></div>
+      <div><label>Phone</label><input id="cp" maxlength="20"></div>
+      <div><label>Email</label><input id="ce" type="email" maxlength="120"></div>
+      <div><label>Status</label><select id="ss"><option>ACTIVE</option><option>INACTIVE</option></select></div>
+      <div style="display:flex;gap:8px"><button id="saveBtn">Save client</button><button type="button" class="sec" id="cancelBtn">Cancel</button></div>
+    </form>
+    <p class="muted">GSTIN is checked for format and check digit by an Oracle PL/SQL function. This does not confirm official GST registration.</p>
+  </div>
+
+  <div class="card" id="detail" hidden></div>
+
+  <div class="card"><div class="toolbar">
+    <div><label>Search (name or GSTIN)</label><input id="fq" placeholder="e.g. Demo or 33AAA" value="${esc(f.q)}"></div>
+    <div><label>State</label><select id="fs"><option value="">All states</option>${stateOptions('')}</select></div>
+    <div><label>Status</label><select id="ft"><option value="">All</option><option>ACTIVE</option><option>INACTIVE</option></select></div>
+    <div style="display:flex;gap:8px"><button id="go">Search</button><button class="sec" id="clr">Clear</button></div></div></div>
+
+  <div class="card"><div class="table-scroll"><table>
+    <thead><tr><th>ID</th><th>Business</th><th>GSTIN</th><th>State</th><th>Contact</th><th class="n">Sales inv.</th><th class="n">Purch. inv.</th><th class="n">Output GST</th><th class="n">ITC</th><th>Status</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="11" class="muted">Loading...</td></tr></tbody></table></div>
+    <div class="pager"><span id="count"></span><span><button class="sec sm" id="prev">‹ Prev</button> <span id="pg"></span> <button class="sec sm" id="next">Next ›</button></span></div></div>`;
+
+  const $ = id => document.getElementById(id);
+  async function load() {
+    const p = new URLSearchParams({ q: f.q, state: f.state, status: f.status, page: f.page, size: 25 });
+    try {
+      const d = await api('/api/clients?' + p.toString());
+      $('rows').innerHTML = d.rows.length ? d.rows.map(r => `<tr>
+        <td>${r.client_id}</td><td style="min-width:150px"><b>${esc(r.business_name)}</b></td><td style="white-space:nowrap">${esc(r.gstin)}</td>
+        <td style="white-space:nowrap">${esc(r.state_code)} · ${esc(stateName(r.state_code))}</td>
+        <td>${esc(r.contact_name || '—')}<br><span class="muted">${esc(r.contact_phone || '')}</span></td>
+        <td class="n">${r.invoice_count}</td><td class="n">${r.purchase_count}</td><td class="n">${inr(r.output_tax)}</td><td class="n">${inr(r.itc)}</td>
+        <td><span class="badge ${r.status === 'ACTIVE' ? 'ok' : 'gray'}">${esc(r.status)}</span></td>
+        <td style="white-space:nowrap"><button class="sec sm" onclick="viewClient(${r.client_id})">View</button>
+          ${isAdmin() ? `<button class="sec sm" onclick="editClient(${r.client_id})">Edit</button>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="11" class="muted">No clients found</td></tr>';
+      $('count').textContent = d.total + ' client(s)';
+      $('pg').textContent = 'Page ' + d.page + ' of ' + Math.max(d.pages, 1);
+      $('prev').disabled = d.page <= 1; $('next').disabled = d.page >= d.pages;
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  function showForm(show) { $('formCard').hidden = !show; if (show) $('formCard').scrollIntoView({ behavior: 'smooth' }); }
+  function resetForm() { $('cf').reset(); $('gmsg').textContent = ''; $('gmsg').className = 'field-msg'; editingId = null; $('formTitle').textContent = 'Register client'; }
+
+  if ($('addBtn')) $('addBtn').onclick = () => { resetForm(); showForm(true); };
+  $('cancelBtn').onclick = () => { resetForm(); showForm(false); };
+  $('go').onclick = () => { f.q = $('fq').value; f.state = $('fs').value; f.status = $('ft').value; f.page = 1; load(); };
+  $('clr').onclick = () => { $('fq').value = ''; $('fs').value = ''; $('ft').value = ''; f.q = f.state = f.status = ''; f.page = 1; load(); };
+  $('prev').onclick = () => { if (f.page > 1) { f.page--; load(); } };
+  $('next').onclick = () => { f.page++; load(); };
+  $('fq').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+
+  // live GSTIN check (Oracle gst_pkg.gstin_error) and state auto-fill
+  $('gs').addEventListener('input', async () => {
+    const g = $('gs').value.trim().toUpperCase();
+    $('gs').value = g;
+    if (g.length >= 2 && !$('st').value) $('st').value = g.substring(0, 2);
+    if (g.length === 15) {
+      try {
+        const r = await api('/api/gstin/validate?gstin=' + encodeURIComponent(g));
+        $('gmsg').textContent = r.valid ? '✓ ' + r.message : '✗ ' + r.message;
+        $('gmsg').className = 'field-msg ' + (r.valid ? 'ok' : 'err');
+      } catch (e) { /* shown on save */ }
+    } else { $('gmsg').textContent = ''; }
+  });
+
+  $('cf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const body = { businessName: $('bn').value, gstin: $('gs').value, stateCode: $('st').value, address: $('ad').value,
+      contactName: $('cn').value, contactPhone: $('cp').value, contactEmail: $('ce').value, status: $('ss').value };
+    try {
+      const r = editingId ? await api('/api/clients/' + editingId, { method: 'PUT', body })
+                          : await api('/api/clients', { method: 'POST', body });
+      toast(r.message); resetForm(); showForm(false); load();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+
+  window.editClient = async function (id) {
+    try {
+      const c = await api('/api/clients/' + id);
+      resetForm(); editingId = id; $('formTitle').textContent = 'Edit client #' + id;
+      $('bn').value = c.business_name; $('gs').value = c.gstin; $('st').value = c.state_code; $('ad').value = c.address || '';
+      $('cn').value = c.contact_name || ''; $('cp').value = c.contact_phone || ''; $('ce').value = c.contact_email || ''; $('ss').value = c.status;
+      showForm(true);
+    } catch (e) { toast(e.message, 'error'); }
+  };
+
+  window.viewClient = async function (id) {
+    try {
+      const c = await api('/api/clients/' + id);
+      const net = Number(c.output_tax) - Number(c.itc);
+      $('detail').hidden = false;
+      $('detail').innerHTML = `<div class="page-head"><h2>${esc(c.business_name)} <span class="badge ${c.status === 'ACTIVE' ? 'ok' : 'gray'}">${esc(c.status)}</span></h2>
+        <button class="sec sm" onclick="document.getElementById('detail').hidden = true">Close</button></div>
+        <div class="kv">
+          <div><div class="k">GSTIN</div><div class="vv">${esc(c.gstin)}</div></div>
+          <div><div class="k">State</div><div class="vv">${esc(c.state_code)} · ${esc(stateName(c.state_code))}</div></div>
+          <div><div class="k">Address</div><div class="vv">${esc(c.address || '—')}</div></div>
+          <div><div class="k">Contact</div><div class="vv">${esc(c.contact_name || '—')} ${esc(c.contact_phone || '')}<br>${esc(c.contact_email || '')}</div></div>
+          <div><div class="k">Registered on</div><div class="vv">${esc(c.created_on_s)}</div></div>
+          <div><div class="k">Sales invoices</div><div class="vv">${c.invoice_count}</div></div>
+          <div><div class="k">Purchase invoices</div><div class="vv">${c.purchase_count}</div></div>
+          <div><div class="k">Output GST</div><div class="vv">₹${inr(c.output_tax)}</div></div>
+          <div><div class="k">Input tax credit</div><div class="vv">₹${inr(c.itc)}</div></div>
+          <div><div class="k">${net >= 0 ? 'Net GST (output − ITC)' : 'Credit (ITC − output)'}</div><div class="vv">₹${inr(Math.abs(net))}</div></div>
+          <div><div class="k">Return filing status</div><div class="vv muted">Not tracked yet (Filing Status module is not built)</div></div>
+        </div>`;
+      $('detail').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  load();
+
+})();
+</script>
+</body>
+</html>

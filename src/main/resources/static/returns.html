@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoicing</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const period = new URLSearchParams(location.search).get('period') || '';
+  let d;
+  try { d = await api('/api/returns' + (period ? '?period=' + encodeURIComponent(period) : '')); }
+  catch (e) { toast(e.message, 'error'); document.getElementById('view').innerHTML = ''; return; }
+  const p = d.period, g = d.gstr3b;
+  document.getElementById('view').innerHTML = `
+  <h1>GST Returns</h1>
+  <form method="get" class="card row noprint"><div><label>Period (month)</label><input type="month" name="period" value="${p}"></div>
+    <div style="display:flex;gap:8px"><button>Show</button><a class="btn sec" href="/api/export/gstr1.csv?period=${p}">⬇ Export GSTR-1 CSV</a></div></form>
+  <div class="card"><h2>GSTR-1 summary (outward supplies) · ${p}</h2><table>
+    <thead><tr><th>Type</th><th class="n">Invoices</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Invoice value</th></tr></thead><tbody>
+    ${d.gstr1.length ? d.gstr1.map(r => `<tr><td>${esc(r.supply_type)}</td><td class="n">${r.invoice_count}</td><td class="n">${inr(r.taxable_value)}</td>
+      <td class="n">${inr(r.cgst)}</td><td class="n">${inr(r.sgst)}</td><td class="n">${inr(r.igst)}</td><td class="n">${inr(r.invoice_value)}</td></tr>`).join('')
+      : '<tr><td colspan="7" class="muted">No sales in this period</td></tr>'}</tbody></table></div>
+  <div class="card"><h2>Invoice-wise detail</h2><table>
+    <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>GSTIN</th><th>POS</th><th class="n">Taxable</th><th class="n">Tax</th><th class="n">Total</th></tr></thead><tbody>
+    ${d.invoices.length ? d.invoices.map(r => `<tr><td>${esc(r.inv_no)}</td><td>${esc(r.inv_date_s)}</td><td>${esc(r.name)}</td><td>${esc(r.gstin || '—')}</td><td>${esc(r.place_of_supply)}</td>
+      <td class="n">${inr(r.taxable_total)}</td><td class="n">${inr(Number(r.cgst) + Number(r.sgst) + Number(r.igst))}</td><td class="n">${inr(r.grand_total)}</td></tr>`).join('')
+      : '<tr><td colspan="8" class="muted">—</td></tr>'}</tbody></table></div>
+  <div class="card"><h2>HSN-wise summary · ${p}</h2>
+    <p class="muted" style="margin-top:-6px">Outward supplies grouped by HSN and GST rate (from the <code>v_hsn_summary</code> view). <a class="noprint" href="/api/export/hsn.csv?period=${p}">⬇ CSV</a></p><table>
+    <thead><tr><th>HSN</th><th>Description</th><th class="n">GST %</th><th class="n">Qty</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Total</th></tr></thead><tbody>
+    ${d.hsn.length ? d.hsn.map(h => `<tr><td>${esc(h.hsn_code)}</td><td>${esc(h.description)}</td><td class="n">${h.gst_rate}</td><td class="n">${h.total_qty}</td>
+      <td class="n">${inr(h.taxable_value)}</td><td class="n">${inr(h.cgst)}</td><td class="n">${inr(h.sgst)}</td><td class="n">${inr(h.igst)}</td><td class="n">${inr(h.total_value)}</td></tr>`).join('')
+      : '<tr><td colspan="9" class="muted">No data (or run sql/04_advanced.sql)</td></tr>'}</tbody></table></div>
+  <div class="card"><h2>GSTR-3B summary (tax liability) · ${p}</h2>
+    <p class="noprint"><button id="gen">Generate / refresh GSTR-3B</button></p>
+    ${g ? `<table style="max-width:420px"><tr><td>Output tax (from sales)</td><td class="n">₹${inr(g.output_tax)}</td></tr>
+      <tr><td>Input tax credit (from purchases)</td><td class="n">₹${inr(g.itc)}</td></tr>
+      ${Number(g.net_payable) >= 0 ? `<tr><td><b>Net tax payable</b></td><td class="n"><b>₹${inr(g.net_payable)}</b></td></tr>`
+        : `<tr><td><b>Credit carried forward</b></td><td class="n"><b>₹${inr(-Number(g.net_payable))}</b></td></tr>`}</table>
+      <p class="muted">Simplified: ITC is netted against total output tax. Real GST utilises IGST credit first, with head-wise rules.</p>`
+      : '<p class="muted">Not generated yet for this period.</p>'}</div>`;
+  document.getElementById('gen').addEventListener('click', async () => {
+    try { await api('/api/returns/gstr3b?period=' + encodeURIComponent(p), { method: 'POST' }); location.href = 'returns.html?period=' + p; }
+    catch (err) { toast(err.message, 'error'); }
+  });
+
+})();
+</script>
+</body>
+</html>

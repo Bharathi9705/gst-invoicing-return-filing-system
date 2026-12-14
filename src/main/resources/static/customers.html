@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Invoicing</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"><p class="muted">Loading...</p></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  document.getElementById('view').innerHTML = `
+  <h1>Customers</h1>
+  <div class="card"><h2>Add customer</h2>
+    <form id="f" class="row">
+      <div><label>Name</label><input id="name" required></div>
+      <div><label>GSTIN (blank = unregistered / B2C)</label><input id="gstin" maxlength="15"></div>
+      <div><label>State</label><select id="state">${stateOptions('33')}</select></div>
+      <div><label>Address</label><input id="address"></div>
+      <div><button>Add</button></div>
+    </form></div>
+  <div class="card"><table><thead><tr><th>ID</th><th>Name</th><th>GSTIN</th><th>State</th><th>Type</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  async function load() {
+    const rows = await api('/api/customers');
+    document.getElementById('rows').innerHTML = rows.map(r =>
+      `<tr><td>${r.customer_id}</td><td>${esc(r.name)}</td><td>${esc(r.gstin || '—')}</td><td>${esc(r.state_code)} - ${esc(stateName(r.state_code))}</td><td>${badge(r.gstin)}</td></tr>`).join('');
+  }
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/customers', { method: 'POST', body: {
+        name: document.getElementById('name').value, gstin: document.getElementById('gstin').value,
+        stateCode: document.getElementById('state').value, address: document.getElementById('address').value } });
+      toast(r.message); e.target.reset(); document.getElementById('state').value = '33'; await load();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  try { await load(); } catch (e) { toast(e.message, 'error'); }
+
+})();
+</script>
+</body>
+</html>

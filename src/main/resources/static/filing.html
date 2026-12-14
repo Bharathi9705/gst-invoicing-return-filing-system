@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const f = { period: currentMonth(-1), status: '', type: '', q: '', tab: 'returns', page: 1 };
+  const $ = id => document.getElementById(id);
+  document.getElementById('view').innerHTML = `
+  <div class="page-head"><div><h1>Filing Status</h1>
+    <p class="sub">Return preparation and filing status for every client, with due dates and overdue returns.</p></div>
+    <button id="gen">Generate calendar for the month</button></div>
+  <div class="note" style="margin-bottom:16px">The status is a record kept by your firm. This application does not file returns on the GST portal. Mark a return as Filed only after it has been filed there.</div>
+  <div class="card"><div class="filters">
+    <div><label>Tax period (month)</label><input type="month" id="fp" value="${f.period}"></div>
+    <div><label>Status</label><select id="fst"><option value="">All</option><option value="OVERDUE">Overdue</option><option value="NOT_STARTED">Not started</option><option value="IN_PROGRESS">In progress</option><option value="PREPARED">Prepared</option><option value="FILED">Filed</option></select></div>
+    <div><label>Return</label><select id="ft"><option value="">GSTR-1 and GSTR-3B</option><option>GSTR-1</option><option>GSTR-3B</option></select></div>
+    <div><label>Client or GSTIN</label><input id="fq"></div>
+    <div><button id="go">Apply</button></div></div></div>
+  <div id="sum" class="mini-grid"></div>
+  <div class="tabs"><button class="tab on" data-t="returns">Returns</button><button class="tab" data-t="byclient">By client</button><button class="tab" data-t="overdue">Overdue clients</button></div>
+  <div id="panel"></div>`;
+  let rowsCache = [];
+  async function summary() {
+    try {
+      const d = await api('/api/filing/summary?period=' + f.period); const c = d.counts;
+      $('sum').innerHTML = [['Total', c.TOTAL, ''], ['Not started', c.NOT_STARTED, ''], ['In progress', c.IN_PROGRESS, ''], ['Prepared', c.PREPARED, ''],
+        ['Filed', c.FILED, 'good'], ['Overdue', c.OVERDUE, c.OVERDUE > 0 ? 'bad' : '']].map(x => `<div class="mini ${x[2]}"><div class="l">${x[0]}</div><div class="v">${x[1]}</div></div>`).join('');
+      f.overdue = d.overdueClients;
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  const due = r => r.effective_status === 'FILED' ? '<span class="muted">Filed ' + esc(r.filed_on_s || '') + '</span>'
+    : (r.days_left < 0 ? `<span style="color:var(--err);font-weight:650">${-r.days_left} day(s) late</span>` : (r.days_left === 0 ? '<b>Due today</b>' : r.days_left + ' day(s) left'));
+  async function returns() {
+    const d = await api('/api/filing?' + new URLSearchParams({ period: f.period, status: f.status, type: f.type, q: f.q, page: f.page, size: 25 }));
+    rowsCache = d.rows;
+    $('panel').innerHTML = `<div class="card"><div class="table-scroll"><table><thead><tr><th>Client</th><th>Return</th><th>Period</th><th>Due date</th><th>Status</th><th>Timing</th><th>Reference</th><th></th></tr></thead><tbody>
+      ${d.rows.length ? d.rows.map(r => `<tr><td style="min-width:150px"><b>${esc(r.business_name)}</b><br><span class="muted">${esc(r.gstin)}</span></td><td>${esc(r.return_type)}</td><td>${esc(r.period)}</td>
+        <td>${esc(r.due_date_s)}</td><td>${statusBadge(r.effective_status)}</td><td>${due(r)}</td><td class="muted">${esc(r.reference_no || '—')}</td>
+        <td><button class="sec sm" onclick="updFiling(${r.filing_id})">Update</button></td></tr>`).join('')
+        : '<tr><td colspan="8"><div class="empty">No filing records for this period. Use "Generate calendar for the month" to create them for all active clients.</div></td></tr>'}</tbody></table></div><div id="pg"></div></div>`;
+    $('pg').innerHTML = pager(d); wirePager($('pg'), n => { f.page = n; show(); });
+  }
+  async function byclient() {
+    const d = await api('/api/filing/by-client?' + new URLSearchParams({ period: f.period, q: f.q, page: f.page, size: 25 }));
+    $('panel').innerHTML = `<div class="card"><div class="table-scroll"><table><thead><tr><th>Client</th><th>GSTIN</th><th class="n">Returns</th><th class="n">Filed</th><th class="n">Pending</th><th class="n">Overdue</th></tr></thead><tbody>
+      ${d.rows.length ? d.rows.map(r => `<tr><td><b>${esc(r.business_name)}</b></td><td>${esc(r.gstin)}</td><td class="n">${r.total}</td><td class="n">${r.filed}</td><td class="n">${r.pending}</td>
+        <td class="n">${Number(r.overdue) > 0 ? '<span class="badge err">' + r.overdue + '</span>' : '0'}</td></tr>`).join('') : '<tr><td colspan="6"><div class="empty">No data for this period.</div></td></tr>'}</tbody></table></div><div id="pg"></div></div>`;
+    $('pg').innerHTML = pager(d); wirePager($('pg'), n => { f.page = n; show(); });
+  }
+  async function overdue() {
+    const rows = f.overdue || [];
+    $('panel').innerHTML = `<div class="card"><p class="muted" style="margin-top:0">Clients with returns that are past their due date and not marked as filed (all periods).</p><div class="table-scroll"><table><thead><tr><th>Client</th><th>GSTIN</th><th class="n">Overdue returns</th><th>Oldest due date</th><th class="n">Days overdue</th></tr></thead><tbody>
+      ${rows.length ? rows.map(r => `<tr><td><b>${esc(r.business_name)}</b></td><td>${esc(r.gstin)}</td><td class="n"><span class="badge err">${r.overdue_returns}</span></td><td>${esc(r.oldest_due)}</td><td class="n">${r.days_overdue}</td></tr>`).join('')
+        : '<tr><td colspan="5"><div class="empty">No overdue returns.</div></td></tr>'}</tbody></table></div></div>`;
+  }
+  async function show() { try { await ({ returns, byclient, overdue }[f.tab])(); } catch (e) { toast(e.message, 'error'); } }
+  window.updFiling = id => {
+    const r = rowsCache.find(x => x.filing_id === id);
+    const m = openModal(r.return_type + ' · ' + r.period + ' · ' + r.business_name, `<div class="stack">
+      <div><label>Status</label><select id="us">${['NOT_STARTED', 'IN_PROGRESS', 'PREPARED', 'FILED'].map(s => `<option value="${s}" ${r.status === s ? 'selected' : ''}>${statusLabel(s)}</option>`).join('')}</select></div>
+      <div><label>Acknowledgement / reference number</label><input id="ur" maxlength="40" value="${esc(r.reference_no || '')}" placeholder="Enter after filing on the GST portal"></div>
+      <div><label>Remarks</label><input id="um" maxlength="250" value="${esc(r.remarks || '')}"></div>
+      <div class="note">Due ${esc(r.due_date_s)}. Last updated ${esc(r.updated_on_s || '')} ${r.updated_by ? 'by ' + esc(r.updated_by) : ''}.</div></div>`,
+      '<button class="sec" onclick="closeModal()">Cancel</button><button class="primary" id="sv">Save</button>');
+    m.querySelector('#sv').onclick = async () => {
+      try { const x = await api('/api/filing/' + id, { method: 'PUT', body: { status: m.querySelector('#us').value, referenceNo: m.querySelector('#ur').value, remarks: m.querySelector('#um').value } });
+        closeModal(); toast(x.message); summary(); show(); } catch (e) { toast(e.message, 'error'); }
+    };
+  };
+  $('gen').onclick = async () => {
+    try { const r = await api('/api/filing/generate', { method: 'POST', body: { period: $('fp').value } }); toast(r.message); f.period = $('fp').value; summary(); show(); }
+    catch (e) { toast(e.message, 'error'); }
+  };
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('on')); t.classList.add('on'); f.tab = t.dataset.t; f.page = 1; show(); });
+  $('go').onclick = () => { f.period = $('fp').value; f.status = $('fst').value; f.type = $('ft').value; f.q = $('fq').value; f.page = 1; summary().then(show); };
+  summary().then(show);
+
+})();
+</script>
+</body>
+</html>

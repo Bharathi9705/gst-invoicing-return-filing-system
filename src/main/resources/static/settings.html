@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Compliance Suite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <div class="content"><div class="wrap">
+    <div id="flash"></div>
+    <div id="view"></div>
+  </div></div>
+</div>
+<script src="js/app.js"></script>
+<script>
+(async function () {
+  await initPage();
+
+  const $ = id => document.getElementById(id);
+  let s;
+  try { s = await api('/api/settings'); } catch (e) { toast(e.message, 'error'); return; }
+  document.getElementById('view').innerHTML = `
+  <div class="page-head"><div><h1>Settings</h1><p class="sub">Firm-wide settings used across the application. Only administrators can change them.</p></div></div>
+  <div class="card"><form id="sf" class="stack" style="max-width:560px">
+    <div><label>Firm name (shown in the sidebar and browser title)</label><input id="s1" maxlength="80" value="${esc(s.FIRM_NAME)}"></div>
+    <div><label>GSTR-1 due day of the following month</label><input id="s2" type="number" min="1" max="28" value="${esc(s.GSTR1_DUE_DAY)}"></div>
+    <div><label>GSTR-3B due day of the following month</label><input id="s3" type="number" min="1" max="28" value="${esc(s.GSTR3B_DUE_DAY)}"></div>
+    <div><label>ITC match tolerance (rupees)</label><input id="s4" type="number" min="0" max="100" step="0.01" value="${esc(s.ITC_TOLERANCE)}"></div>
+    <div><button>Save settings</button></div></form>
+    <p class="muted">Due days apply when a filing calendar is generated, and only to filing records created afterwards. Standard monthly due dates are the 11th and 20th; confirm any extension on the GST portal. The tolerance is the largest difference between the books and the ITC ledger that is still treated as a match.</p></div>`;
+  $('sf').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/settings', { method: 'PUT', body: { FIRM_NAME: $('s1').value, GSTR1_DUE_DAY: $('s2').value, GSTR3B_DUE_DAY: $('s3').value, ITC_TOLERANCE: $('s4').value } });
+      toast(r.message);
+    } catch (err) { toast(err.message, 'error'); }
+  });
+
+})();
+</script>
+</body>
+</html>
